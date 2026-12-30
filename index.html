@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>REODE review</title>
+<meta name="claude:search" content="The review pages of the REODE benchmark pipeline, in two parts: defining tasks (source cards, tasks) and building episodes (scenes, people and audio, episodes). Each step that needs a person has its own page listing every card waiting for review; each agent step lists its jobs. Each card shows a few plain sentences and a moving timeline of when the robot must act, with Keep, Revise and Delete buttons. Kept cards move on to the next pipeline step; revised ones come back rewritten.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10161f);--ink:light-dark(#1C2E4A,#e6ecf5);--soft:light-dark(#5B6779,#9fb0c6);--line:light-dark(#E3E7EE,#263243);--panel:light-dark(#F3F5F9,#17202c);--blue:light-dark(#2F6DB5,#7fb2ee);--bluebg:light-dark(#E6EEF8,#1b2a3d);--amber:light-dark(#B07612,#e6b45a);--amberbg:light-dark(#FDF3E1,#2e2613);--ok:light-dark(#2E7D4F,#6fcf97);--no:light-dark(#C8553D,#f08a73)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
+.band{padding:20px max(4vw,16px)}
+header{background:var(--panel);border-bottom:1px solid var(--line)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+h1{font-size:28px;line-height:1.1;margin:0}
+.who{display:flex;gap:8px;align-items:center}
+input,textarea{font:16px/1.4 inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:8px;padding:9px 12px}
+input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.parts{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.part{display:flex;flex-direction:column;gap:4px}
+.fork{display:flex;align-items:center;gap:6px;overflow-x:auto;padding-bottom:4px}
+.fork .flow{overflow:visible;padding:0}
+.branches{display:flex;flex-direction:column;gap:6px;flex:none}
+.lane{display:flex;flex-direction:column;gap:2px}
+.lane>small{font-size:13px;color:var(--soft);line-height:18px}
+.split,.join{flex:none;align-self:stretch;width:14px;border:2px solid var(--soft);margin:47px 0 28px}
+.split{border-right:0;border-radius:8px 0 0 8px}
+.join{border-left:0;border-radius:0 8px 8px 0}
+.from{flex:none;font-size:13px;color:var(--soft)}
+.arrow.both{display:flex;flex-direction:column;align-items:center;line-height:1}
+.arrow.both small{font-size:12px;white-space:nowrap}
+.part>span{font-size:13px;font-weight:700;color:var(--soft);text-transform:uppercase;letter-spacing:.04em}
+.flow{display:flex;align-items:stretch;gap:6px;overflow-x:auto;padding-bottom:4px}
+.flow .arrow{align-self:center;color:var(--soft);flex:none}
+.flow a,.flow span.agent{flex:none;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:10px 16px;border-radius:12px;text-decoration:none;min-height:56px}
+.flow a.agent{color:var(--soft);border:1.5px dashed var(--line);background:none;font-weight:500;font-size:14px}
+.flow a.agent.busy{color:var(--ink);border-color:var(--blue)}
+.flow a.agent.on{background:var(--panel);border-style:solid;border-color:var(--ink);color:var(--ink)}
+.flow a{color:var(--ink);border:2px solid var(--amber);background:var(--amberbg);font-weight:600}
+.flow a.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.flow small{font-weight:500;font-size:13px;opacity:.85}
+h2{font-size:clamp(24px,3vw,32px);margin:0 0 4px}
+.lead{margin:0 0 16px;color:var(--soft);max-width:72ch}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+button{font:600 15px/1 inherit;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.filters button.on{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.grid{display:flex;flex-direction:column;gap:18px}
+.card{border:2px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:8px 28px;background:var(--bg)}
+.card .left,.card .right{display:flex;flex-direction:column;gap:10px}
+.card .wide{grid-column:1/-1}
+@media (max-width:860px){.card{grid-template-columns:1fr}}
+.card.keep{border-color:var(--ok)}.card.revise{border-color:var(--amber)}.card.delete{opacity:.6}
+.card .id{font-size:13px;color:var(--soft);font-weight:600;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:9px;background:var(--panel);color:var(--soft)}
+.chip.v{background:var(--bluebg);color:var(--blue)}
+.card h3{font-size:20px;line-height:1.25;margin:0}
+.story{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+svg.tl{width:100%;height:auto;display:block;background:var(--panel);border-radius:10px 10px 0 0}
+.scrub{background:var(--panel);border-radius:0 0 10px 10px;padding:4px 14px 12px;display:flex;flex-direction:column;gap:6px}
+.scrub input{width:100%;accent-color:var(--no);min-height:32px;padding:0;border:0;background:none}
+.now{font-size:15px;margin:0}
+.now b{font-variant-numeric:tabular-nums}
+.now .in{color:var(--blue);font-weight:700}
+.hint{font-size:13px;color:var(--soft);margin:0}
+svg.tl text{font:12px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:var(--ink)}
+svg.tl text.tick{fill:var(--soft)}
+svg.tl text.win{fill:var(--blue);font-weight:700}
+svg.tl .lab{paint-order:stroke;stroke:var(--panel);stroke-width:5px;stroke-linejoin:round}
+svg.tl .ev{transition:opacity .1s}svg.tl .ev.later{opacity:.35}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;margin:0;padding:10px 12px;background:var(--panel);border-radius:10px;font-size:14px}
+.facts dt{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--soft);padding-top:2px}
+.facts dd{margin:0}
+.facts dt.audio{color:var(--amber)}
+.facts .line{display:block}
+.facts .line+.line{margin-top:6px}
+.facts q{font-size:16px;font-weight:600;quotes:"“" "”"}
+.facts small{display:block;color:var(--soft);font-size:13px}
+.facts .none{color:var(--soft)}
+.now .talk{color:var(--amber);font-weight:600}
+.prev{background:var(--amberbg);border-radius:8px;padding:8px 10px;font-size:14px;margin:0}
+.prev details{border:0;padding:2px 0 0}.prev summary{min-height:26px;font-size:14px}
+.status{font-size:14px;color:var(--soft);margin:0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:6px}
+.acts .keep{background:var(--ok);border-color:var(--ok);color:#fff}
+.acts .revise{border-color:var(--amber);color:var(--amber)}
+.acts .delete{border-color:var(--no);color:var(--no)}
+.acts .go{background:var(--blue);border-color:var(--blue);color:#fff}
+.box{display:flex;flex-direction:column;gap:8px;width:100%}
+.box textarea{width:100%;min-height:72px;resize:vertical}
+details{border-top:1px solid var(--line);padding-top:6px}
+summary{cursor:pointer;font-weight:600;font-size:15px;min-height:32px;color:var(--soft)}
+details details{border:0;padding:0 0 0 10px}
+details p{margin:4px 0;font-size:14px;white-space:pre-wrap}
+.empty{color:var(--soft);padding:30px 0}
+.hist>summary{color:var(--ink)}
+.vers{list-style:none;margin:8px 0 0;padding:0 0 0 18px;border-left:3px solid var(--line);display:flex;flex-direction:column;gap:14px}
+.vers>li{position:relative}
+.vers>li::before{content:"";position:absolute;left:-26px;top:5px;width:13px;height:13px;border-radius:50%;background:var(--bg);border:3px solid var(--soft)}
+.vers>li.cur::before{border-color:var(--blue);background:var(--blue)}
+.vers h4{margin:0 0 4px;font-size:16px}
+.vers .fb{margin:4px 0;padding:6px 10px;border-radius:8px;background:var(--amberbg);font-size:14px}
+.vers .fb.keep{background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.vers .fb.delete{background:color-mix(in srgb,var(--no) 14%,transparent)}
+.vers .chg{margin:4px 0;font-size:14px;color:var(--soft)}
+.vers ul{margin:4px 0;padding-left:18px;font-size:14px}
+.msg{color:var(--soft);font-size:14px}
+.notice{background:var(--amberbg);border-bottom:2px solid var(--amber);font-size:15px;padding-top:12px;padding-bottom:12px}
+.notice b{color:var(--amber)}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.gallery figure{margin:0;display:flex;flex-direction:column;gap:4px}
+.gallery figure.big{grid-column:1/-1}
+.gallery img,.gallery video{width:100%;border-radius:8px;background:var(--panel);display:block}
+.gallery figcaption{font-size:13px;color:var(--soft)}
+.jobs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.jobs li{border:1.5px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:2px}
+.jobs li.queued{border-color:var(--blue)}.jobs li.failed{border-color:var(--no)}
+.jobs .st{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.jobs .queued .st{color:var(--blue)}.jobs .done .st{color:var(--ok)}.jobs .failed .st{color:var(--no)}
+.jobs small{color:var(--soft);font-size:13px}
+.standing{border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 14px;display:flex;flex-direction:column;gap:6px}
+.standing.run{border-color:var(--blue)}.standing progress{width:100%;height:10px}.standing small{color:var(--soft);font-size:13px}
+.cl{display:inline-flex;border:1.5px solid var(--line);border-radius:8px;overflow:hidden;margin-left:auto}.cl button{border:0;border-radius:0;min-height:30px;padding:0 10px;font-size:13px}.cl button.on{background:var(--ink);color:var(--bg)}
+.facts .orig{display:block;font-size:13px;color:var(--soft);font-weight:400}
+.jobs pre{white-space:pre-wrap;font-size:12px;margin:4px 0 0;max-height:160px;overflow:auto}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="top">
+    <h1>REODE review</h1>
+    <div class="who"><label for="name">Your name</label><input id="name" autocomplete="name" placeholder="e.g. Zeyuan" size="14"></div>
+  </div>
+  <nav class="parts" id="flow" aria-label="Pipeline steps"></nav>
+</header>
+<div class="band notice" id="notice" role="alert" hidden></div>
+<main class="band" id="page"><p class="empty" id="loading">Loading…</p></main>
+<script src="github.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PARTS = [
+  {name: "Part 1 · Define the task", steps: [
+    {id: "propose", n: 1, agent: true, name: "Propose source cards", kinds: ["propose", "revise_source"], lead: "The agent writes new source cards and rewrites every source card sent back with feedback. Its jobs are listed here."},
+    {id: "source", n: 2, name: "Review source cards", hint: "e.g. make the door close more slowly so there are at least 3 s to react", lead: "Each card is one everyday situation with a deadline. Keep it if it is a real need a robot could help with and the moment to act is clear. Every kept card is turned into tasks in several places (step 3)."},
+    {id: "write", n: 3, agent: true, name: "Write tasks", kinds: ["write_tasks", "revise_task"], lead: "The agent writes up to five tasks for every kept source card and rewrites every task sent back with feedback."},
+    {id: "task", n: 4, name: "Review tasks", hint: "e.g. use desserts that look very different, like a cheesecake and a doughnut", lead: "Each card is one concrete task: a place, a robot, the people, what is said, and the moment it must act. Drag the red slider under the timeline to step through the task; the blue band is when the robot must start. Kept tasks go on to their scene (5A) and, at the same time, their people and audio (5B)."},
+  ]},
+  {name: "Part 2 · Build the episode", from: "4", steps: [
+    {id: "build-scene", n: "5A", branch: "A · Scene", agent: true, name: "Build scene", kinds: ["build_scene"], lead: "For every kept task the agent plans the place, takes reference photographs, builds the 3D scene in Blender and checks it in the simulators."},
+    {id: "scene", n: "6A", branch: "A · Scene", name: "Review scenes", hint: "e.g. the three desserts are too small in the robot's camera view", lead: "Each card is one task's 3D scene: renders, the robot's camera view and the reference photographs. Keep it if it looks like the real place, matches the task's sizes and the robot's camera shows what it must see."},
+    {id: "people", n: "5B", branch: "B · People and audio (skipped when the task has no person or sound)", agent: true, name: "People and audio", kinds: ["human_audio"], lead: "For every kept task with a person or a sound, at the same time as its scene, the agent casts or builds the person, animates them, records their lines in their voice and picks the other sounds."},
+    {id: "cast", n: "6B", branch: "B · People and audio (skipped when the task has no person or sound)", name: "Review people and audio", hint: "e.g. the cook should walk in from the left and speak faster", lead: "Each card is the people and sounds of one task. Play the preview with the sound on. Keep it if the person fits the task, the motion looks natural and the words and timing match the card."},
+    {id: "build-episode", n: 7, agent: true, name: "Build episode", kinds: ["build_episode"], lead: "Once a task's scene is kept in 6A and its people and audio in 6B, the agent assembles scene, people and audio into a runnable episode, writes the scoring and a reference solution, and checks that the reference passes and a late start fails."},
+    {id: "episode", n: 8, name: "Review episodes", hint: "e.g. the reference run starts before the cook has finished speaking", lead: "Each card is a finished episode: the reference run that should succeed and a counter-example that should fail. Keep it if the episode plays as the task describes and the scoring agrees with what you see. Kept episodes go on to calibration (step 9)."},
+  ]},
+  {name: "Part 3 · Tier and release", from: "8", steps: [
+    {id: "calibrate", n: 9, agent: true, name: "Calibrate", kinds: ["calibrate"], lead: "For every kept episode the agent tunes the one physical quantity that sets the deadline so the latest start falls into a tier (Tight 0.9–1.9 s, Moderate 2.8–8.5 s, Relaxed 11–26 s), and proves it with runs."},
+    {id: "tier", n: 10, name: "Review tiers", hint: "e.g. make it Moderate; the door now closes unrealistically slowly", lead: "Each card is one episode's tier: the measured latest start, what was changed to get there, a run that starts a little late and still succeeds, and a run that starts too late and fails. Keep it if the tier is right and the change is realistic."},
+    {id: "variants-job", n: 11, agent: true, name: "Variants", kinds: ["make_variants"], lead: "For every kept tier the agent makes a false-alarm twin (the same situation, but acting is wrong) and, where there is a person, a recast with someone else."},
+    {id: "variants", n: 12, name: "Review variants", hint: "e.g. in the twin the cook's 'never mind' comes too late to be fair", lead: "Each card is one episode's variants, one video each. Keep them if the false-alarm twin really needs no action and is fair, and each other variant still works at the same tier. Kept variants are released."},
+    {id: "release", n: 13, agent: true, name: "Release", kinds: ["release"], lead: "The agent packages the episode and its variants into the benchmark on Hugging Face and counts how often each asset is used."},
+  ]},
+];
+const STEPS = PARTS.flatMap(p => p.steps);
+const VERB = {keep: "Kept", revise: "Sent back", delete: "Deleted"};
+const state = {db: null, sample: null, cards: [], reviews: [], queue: [], zh: {}, zhOn: new Set(), busy: new Set(), filter: "waiting", open: null};
+try { $("name").value = localStorage.getItem("reode-review-name") || ""; } catch (e) {}
+$("name").addEventListener("change", () => { try { localStorage.setItem("reode-review-name", $("name").value.trim()); } catch (e) {} });
+
+const stepId = () => { const h = location.hash.slice(1); return STEPS.some(s => s.id === h) ? h : "source"; };
+if (STEPS.find(s => s.id === stepId()).agent) state.filter = "queued";
+const history = c => state.reviews.filter(r => r.card === c.id).sort((a, b) => b.at - a.at);
+function status(c) {
+  const r = history(c).find(r => r.version === c.version);
+  return r ? r.verdict : "waiting";
+}
+
+const TL = {}, POS = {};
+function timeline(c) {
+  const ev = (c.events || []).slice().sort((a, b) => a.t - b.t);
+  if (!ev.length) return "";
+  const end = c.end || Math.ceil(Math.max(...ev.map(e => e.t)) * 1.15) || 1;
+  const L = 20, R = 880, x = t => L + (R - L) * Math.min(Math.max(t / end, 0), 1);
+  // stack labels into lanes above the axis so no two labels overlap
+  const lanes = [], LANE = 19;
+  const placed = ev.map(e => {
+    const text = `${e.label} · ${+(+e.t).toFixed(2)} s`, w = [...text].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2e7f ? 12.5 : 6.7), 0) + 10, X = x(e.t);
+    const anchor = X + w > R + 10 ? "end" : "start";
+    const x0 = anchor === "end" ? X - w : X, x1 = anchor === "end" ? X : X + w;
+    let k = lanes.findIndex(r => r < x0);
+    if (k < 0) { lanes.push(0); k = lanes.length - 1; }
+    lanes[k] = x1 + 6;
+    return {e, text, X, anchor, k};
+  });
+  const n = Math.max(lanes.length, 1), axis = 30 + n * LANE + 26, H = axis + 34;
+  const ly = k => axis - 30 - k * LANE;
+  const step = end > 20 ? 5 : end > 8 ? 1 : 0.5;
+  let ticks = "";
+  for (let t = 0; t <= end + 1e-9; t += step) ticks += `<line x1="${x(t)}" x2="${x(t)}" y1="${axis + 6}" y2="${axis + 12}" stroke="var(--soft)"/><text class="tick" x="${x(t)}" y="${axis + 26}" text-anchor="middle">${+t.toFixed(1)} s</text>`;
+  const band = c.window ? `<rect x="${x(c.window[0])}" y="${axis - 10}" width="${Math.max(x(c.window[1]) - x(c.window[0]), 3)}" height="20" rx="4" fill="var(--blue)" opacity=".3"/>` : "";
+  const lines = placed.map(p => `<g class="ev" data-t="${p.e.t}"><line x1="${p.X}" x2="${p.X}" y1="${ly(p.k) + 4}" y2="${axis - 6}" stroke="var(--soft)" stroke-dasharray="2 3"/><circle cx="${p.X}" cy="${axis}" r="5" fill="var(--ink)"/></g>`).join("");
+  const labels = placed.map(p => `<g class="ev" data-t="${p.e.t}"><text class="lab" x="${p.X + (p.anchor === "end" ? -2 : 2)}" y="${ly(p.k)}" text-anchor="${p.anchor}">${esc(p.text)}</text></g>`).join("");
+  const talk = (c.speech || []).map(s => {
+    const a = x(s.start ?? s.end), b = x(s.end);
+    return `<rect x="${a - 4}" y="${axis - 5}" width="${Math.max(b - a, 0) + 8}" height="10" rx="5" fill="var(--amber)"/>`;
+  }).join("");
+  const marks = talk + lines + labels;
+  TL[c.id] = {ev, end, window: c.window, speech: c.speech || [], L, R};
+  const aria = ev.map(e => `${e.label} at ${e.t} s`).join(", ") + (c.window ? `; the robot must start between ${c.window[0]} and ${c.window[1]} s` : "");
+  return `<div><svg class="tl" viewBox="0 0 900 ${H}" role="img" aria-label="Timeline: ${esc(aria)}" data-svg="${esc(c.id)}">
+    <line x1="${L}" x2="${R}" y1="${axis}" y2="${axis}" stroke="var(--soft)" stroke-width="2"/>${ticks}${band}${marks}
+    <line class="cur" x1="${L}" x2="${L}" y1="14" y2="${axis + 14}" stroke="var(--no)" stroke-width="3"/></svg>
+    <div class="scrub"><input type="range" min="0" max="${end}" step="0.05" value="0" data-tl="${esc(c.id)}" aria-label="Time in the task, seconds"><p class="now" data-now="${esc(c.id)}" aria-live="polite">${nowText(c.id, 0)}</p><p class="hint">Drag the slider to step through time.${c.window ? " Blue band: when the robot must start." : " Times are one typical example."}${(c.speech || []).length ? " Amber: someone speaks." : ""}</p></div></div>`;
+}
+
+function nowText(id, t) {
+  const d = TL[id];
+  const past = d.ev.filter(e => e.t <= t + 1e-9);
+  const last = past[past.length - 1];
+  let where = "";
+  if (d.window) where = t < d.window[0] ? " · before the start window" : t < d.window[1] ? ` · <span class="in">inside the start window: the robot must act now</span>` : " · start window closed";
+  const said = d.speech.find(s => t >= (s.start ?? s.end) - 1e-9 && t <= s.end + 2);
+  const talk = said ? ` · <span class="talk">${esc(said.who)}${t < said.end ? " is saying" : " said"}: “${esc(said.words)}”</span>` : "";
+  return `<b>${t.toFixed(2)} s</b> — ${last ? esc(last.label) : "nothing yet"}${where}${talk}`;
+}
+
+function scrub(input) {
+  const id = input.dataset.tl, d = TL[id], t = +input.value;
+  POS[id] = t;
+  const svg = document.querySelector(`svg[data-svg="${CSS.escape(id)}"]`);
+  const X = d.L + (d.R - d.L) * (t / d.end);
+  const cur = svg.querySelector(".cur");
+  cur.setAttribute("x1", X); cur.setAttribute("x2", X);
+  svg.querySelectorAll(".ev").forEach(g => g.classList.toggle("later", +g.dataset.t > t + 1e-9));
+  document.querySelector(`[data-now="${CSS.escape(id)}"]`).innerHTML = nowText(id, t);
+}
+document.addEventListener("input", e => { if (e.target.dataset && e.target.dataset.tl) scrub(e.target); });
+
+function gallery(c) {
+  const ok = u => typeof u === "string" && (u.startsWith("/_blob/") || u.startsWith("https://"));
+  const media = (c.media || []).filter(m => ok(m.url));
+  if (!(c.media || []).length) return "";
+  if (!media.length) return `<p class="empty">The pictures are still being added.</p>`;
+  return `<div class="gallery">${media.map((m, i) => `<figure class="${i === 0 ? "big" : ""}">${m.kind === "video"
+    ? `<video src="${esc(m.url)}" controls preload="metadata"></video>`
+    : `<a href="${esc(m.url)}" target="_blank" rel="noopener"><img src="${esc(m.url)}" alt="${esc(m.caption)}" loading="lazy"></a>`}<figcaption>${esc(m.caption)}</figcaption></figure>`).join("")}</div>`;
+}
+
+// --- a card's Chinese view: Claude translates its text the first time someone asks; kept in zh/<card>--v<version>
+const zhKey = c => `${c.id}--v${c.version}`;
+function zhPayload(c) {
+  const prev = history(c).find(r => r.verdict === "revise" && r.version === c.version - 1);
+  return {title: c.title || "", place: c.place || "", story: c.story || [], human: c.human || "", sounds: c.sounds || [],
+    speech: (c.speech || []).map(s => s.words), labels: (c.events || []).map(e => e.label),
+    sections: (c.sections || []).map(s => ({h: s.h, text: s.text})), changes: c.changes || "", note: prev ? prev.note : ""};
+}
+function sameShape(a, b) {
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameShape(x, b[i]));
+  if (a && typeof a === "object") return b && typeof b === "object" && Object.keys(a).every(k => sameShape(a[k], b[k]));
+  return typeof b === "string";
+}
+const zhOf = c => { const z = state.zh[zhKey(c)]; return z && sameShape(zhPayload(c), z) ? z : null; };
+async function translate(c) {
+  const key = zhKey(c);
+  if (!state.sample || zhOf(c) || state.busy.has(key)) return;
+  state.busy.add(key); render();
+  try {
+    const src = zhPayload(c);
+    const prompt = "Translate every string value in this JSON from English into natural, plain Simplified Chinese. It is a task card that a robotics research team reviews. " +
+      "Keep the JSON keys, the structure, the array lengths and the order exactly. Keep numbers, units, symbols, LaTeX math between $ signs, IDs such as C-BEH-001 or T-C-INT-002-S06, and robot model names unchanged. " +
+      "Words people say aloud are translated too. Return only the JSON.\n\n" + JSON.stringify(src);
+    const out = await state.sample.json(prompt, {modelTier: "default"});
+    if (!sameShape(src, out)) throw new Error("the translation came back in a different shape");
+    state.zh[key] = out;
+    try { await state.db.doc(`zh/${key}`).set({...out, at: Date.now()}); } catch (e) { /* without interact access it is kept for this visit only */ }
+  } finally { state.busy.delete(key); render(); }
+}
+function view(c) {
+  const z = state.zhOn.has(c.id) && zhOf(c);
+  if (!z) return c;
+  return {...c, title: z.title, place: z.place, story: z.story, human: z.human, sounds: z.sounds, changes: z.changes, zhNote: z.note,
+    speech: (c.speech || []).map((s, i) => ({...s, words: z.speech[i], orig: s.words})),
+    events: (c.events || []).map((e, i) => ({...e, label: z.labels[i]})),
+    sections: (c.sections || []).map((s, i) => z.sections[i])};
+}
+function langSwitch(c) {
+  const on = state.zhOn.has(c.id);
+  return `<span class="cl" role="group" aria-label="Card language"><button type="button" data-cl="en" data-c="${esc(c.id)}" class="${on ? "" : "on"}" aria-pressed="${!on}">EN</button><button type="button" data-cl="zh" data-c="${esc(c.id)}" class="${on ? "on" : ""}" aria-pressed="${on}">中文</button></span>`;
+}
+function zhStatus(c) {
+  if (!state.zhOn.has(c.id) || zhOf(c)) return "";
+  if (state.busy.has(zhKey(c))) return `<p class="hint" role="status">正在翻译…</p>`;
+  return `<p class="hint" role="status">${state.sample ? "还没有中文版。" : "这里无法调用 Claude 翻译，内容保持英文。"}</p>`;
+}
+
+function cardHtml(c0) {
+  const c = view(c0);
+  const st = status(c), hist = history(c);
+  const prev = hist.find(r => r.verdict === "revise" && r.version === c.version - 1);
+  const chips = [c.place, c.robot, c.parent && "from " + c.parent].filter(Boolean).map(t => `<span class="chip">${esc(t)}</span>`).join("")
+    + (c.version > 1 ? `<span class="chip v">rewritten v${c.version}</span>` : "");
+  const story = (c.story || []).length ? `<ul class="story">${c.story.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : "";
+  const when = s => s.start == null ? `finishes at ${+s.end.toFixed(2)} s` : `${+s.start.toFixed(2)}–${+s.end.toFixed(2)} s`;
+  const none = `<span class="none">None</span>`;
+  const audio = [
+    ...(c.speech || []).map(s => `<span class="line"><b>${esc(s.who)}</b> says aloud, ${when(s)}: <q>${esc(s.words)}</q>${s.orig ? `<span class="orig">Original: “${esc(s.orig)}”</span>` : ""}</span>`),
+    ...(c.sounds || []).map(s => `<span class="line">${esc(s)}</span>`),
+  ];
+  const facts = c.step === "source" ? "" : `<dl class="facts"><dt>Human</dt><dd>${c.human && !/^none\.?$/i.test(c.human) ? esc(c.human) : none}</dd>
+    <dt class="audio">Audio</dt><dd>${audio.length ? audio.join("") + ((c.speech || []).length ? `<small>The robot gets ${esc(c.hears)}.</small>` : "") : none}</dd></dl>`;
+  const full = (c.sections || []).map(s => `<details><summary>${esc(s.h)}</summary><p>${esc(s.text)}</p></details>`).join("");
+  const last = hist.find(r => r.version === c.version);
+  const line = last ? `<p class="status">${VERB[last.verdict]} by ${esc(last.by)} · ${esc(new Date(last.at).toLocaleString())}${last.note ? ` — “${esc(last.note)}”` : ""}</p>` : "";
+  let acts;
+  if (state.open && state.open.id === c.id) {
+    const rev = state.open.kind === "revise";
+    acts = `<div class="box"><label class="msg" for="fb">${rev ? "What should change? The agent redoes it from this note." : "Why delete it? (optional)"}</label>
+      <textarea id="fb" placeholder="${rev ? esc((STEPS.find(s => s.id === c.step) || {}).hint || "") : "e.g. not a real need"}"></textarea>
+      <div class="acts"><button type="button" class="${rev ? "go" : "delete"}" data-send="${esc(c.id)}">${rev ? "Send back for rewrite" : "Delete this card"}</button><button type="button" data-cancel="1">Cancel</button></div><span class="msg" id="err" role="status"></span></div>`;
+  } else {
+    acts = `<div class="acts">${st !== "keep" ? `<button type="button" class="keep" data-keep="${esc(c.id)}">Keep</button>` : ""}${st !== "revise" ? `<button type="button" class="revise" data-open="revise" data-c="${esc(c.id)}">Revise</button>` : ""}${st !== "delete" ? `<button type="button" class="delete" data-open="delete" data-c="${esc(c.id)}">Delete</button>` : ""}</div>`;
+  }
+  return `<article class="card ${st}" data-card="${esc(c.id)}"><div class="left"><span class="id">${esc(c.label)}${chips}${langSwitch(c)}</span><h3>${esc(c.title)}</h3>${zhStatus(c0)}${story}${facts}
+    ${prev ? `<div class="prev"><b>v${c.version}</b> · rewritten from ${esc(prev.by)}’s feedback: “${esc(c.zhNote || prev.note)}”${c.changes ? `<details><summary>What changed</summary><p>${esc(c.changes)}</p></details>` : ""}</div>` : ""}${line}${acts}</div>
+    <div class="right">${(c.media || []).length ? gallery(c) : timeline(c)}</div>
+    ${full ? `<details class="wide"><summary>Full cards</summary>${full}</details>` : ""}${historyHtml(c, hist)}</article>`;
+}
+
+function historyHtml(c, hist) {
+  const old = c.versions || [];
+  if (!old.length && !hist.length) return "";
+  const all = [...old, c];
+  const fb = v => hist.filter(r => r.version === v).sort((a, b) => a.at - b.at).map(r =>
+    `<p class="fb ${r.verdict}">${VERB[r.verdict]} by ${esc(r.by)} · ${esc(new Date(r.at).toLocaleString())}${r.note ? `: “${esc(r.note)}”` : ""}</p>`).join("");
+  const items = all.map(v => {
+    const cur = v.version === c.version;
+    const body = cur ? "" : `<details><summary>What v${v.version} said</summary>${(v.story || []).length ? `<ul>${v.story.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${timeline({...v, id: `${c.id}@v${v.version}`})}${(v.sections || []).map(x => `<details><summary>${esc(x.h)}</summary><p>${esc(x.text)}</p></details>`).join("")}</details>`;
+    return `<li class="${cur ? "cur" : ""}"><h4>v${v.version}${cur ? " · current" : ""} — ${esc(v.title)}</h4>
+      ${v.changes ? `<p class="chg">Changed in this version: ${esc(v.changes)}</p>` : ""}${body}${fb(v.version)}</li>`;
+  }).join("");
+  const n = old.length;
+  return `<details class="wide hist"><summary>History · ${n ? `${n + 1} versions, ${n} rewrite${n > 1 ? "s" : ""}` : "1 version"} · ${hist.length} review${hist.length === 1 ? "" : "s"}</summary><ol class="vers">${items}</ol></details>`;
+}
+
+const KIND = {propose: "New source cards", revise_source: "Rewrite source card", write_tasks: "Write tasks", revise_task: "Rewrite task", build_scene: "Build scene", human_audio: "People and audio", build_episode: "Build episode"};
+function jobsOf(step) { return state.queue.filter(j => step.kinds.includes(j.kind)); }
+// a standing job (step 1) runs between its batches too, until it has made its target
+function standingOf(step) { return state.queue.find(j => j.kind === "standing" && String(j.step) === String(step.n)); }
+
+function nav(sid) {
+  const count = id => state.cards.filter(c => c.step === id && status(c) === "waiting").length;
+  const box = s => {
+    const on = s.id === sid ? ' aria-current="page"' : "";
+    if (s.agent) {
+      const q = jobsOf(s).filter(j => j.status === "queued").length, st = standingOf(s);
+      const run = st && st.status === "running";
+      const what = [run ? `running · ${st.made}/${st.target}` : "", q ? q + " to do" : ""].filter(Boolean).join(" · ")
+        || (st ? `done · ${st.made}/${st.target}` : "idle");
+      return `<a href="#${s.id}" class="agent${q || run ? " busy" : ""}${on ? " on" : ""}"${on}>${s.n} · ${esc(s.name)}<small>agent · ${what}</small></a>`;
+    }
+    return `<a href="#${s.id}" class="${on ? "on" : ""}"${on}>${s.n} · ${esc(s.name)}<small>${count(s.id)} waiting for you</small></a>`;
+  };
+  const row = steps => `<div class="flow">${steps.map((s, i) => (i ? `<span class="arrow" aria-hidden="true">→</span>` : "") + box(s)).join("")}</div>`;
+  // a part whose first steps have a branch draws them as parallel lanes that split, then join into the rest
+  const fork = (steps, from) => {
+    const names = [...new Set(steps.filter(s => s.branch).map(s => s.branch))];
+    const lanes = names.map(b => `<div class="lane"><small>${esc(b)}</small>${row(steps.filter(s => s.branch === b))}</div>`).join("");
+    const rest = steps.filter(s => !s.branch);
+    return `<div class="fork"><span class="from" aria-hidden="true">from ${esc(from)}</span><span class="split" aria-hidden="true"></span><div class="branches">${lanes}</div><span class="join" aria-hidden="true"></span><span class="arrow both"><small>both kept</small>→</span>${row(rest)}</div>`;
+  };
+  const plain = (steps, from) => from ? `<div class="fork"><span class="from" aria-hidden="true">from ${esc(from)}</span><span class="arrow" aria-hidden="true">→</span>${row(steps)}</div>` : row(steps);
+  return PARTS.map(p => `<div class="part"><span>${esc(p.name)}</span>${p.steps.some(s => s.branch) ? fork(p.steps, p.from) : plain(p.steps, p.from)}</div>`).join("");
+}
+
+function agentPage(step) {
+  const jobs = jobsOf(step).slice().sort((a, b) => String(b.created).localeCompare(String(a.created)));
+  const groups = {queued: [], done: [], failed: []};
+  jobs.forEach(j => (groups[j.status] || groups.queued).push(j));
+  const label = {queued: "To do", done: "Done", failed: "Failed"};
+  const f = groups[state.filter] ? state.filter : "queued";
+  const row = j => `<li class="${esc(j.status)}"><span class="st">${esc(label[j.status] || j.status)}</span><b>${esc(KIND[j.kind] || j.kind)} · ${esc(j.args && j.args.id || "")}</b>
+    ${j.args && j.args.feedback ? `<span>Feedback from ${esc(j.args.by || "a reviewer")}: “${esc(j.args.feedback)}”</span>` : ""}
+    <small>${esc(j.id)} · queued ${esc(new Date(j.created).toLocaleString())}${j.finished ? " · finished " + esc(new Date(j.finished).toLocaleString()) : ""}</small>${j.log ? `<pre>${esc(j.log)}</pre>` : ""}</li>`;
+  const st = standingOf(step), run = st && st.status === "running";
+  const box = st ? `<div class="standing ${run ? "run" : ""}"><b>${run ? "Running" : "Done"}: ${st.made} of ${st.target} source cards made</b>
+    <progress max="${st.target}" value="${Math.min(st.made, st.target)}">${st.made} of ${st.target}</progress>
+    <small>${run ? `The worker keeps making batches of 5 until it reaches ${st.target}, and rewrites sent-back cards first. ` : ""}Each batch lists under Done when it finishes and its cards go to step 2. ${st.batches} batches so far${st.failed ? `, ${st.failed} failed` : ""}${st.last ? ` · last finished ${esc(new Date(st.last).toLocaleString())}` : ""}.</small></div>` : "";
+  return `<h2>Step ${step.n} · ${esc(step.name)}</h2><p class="lead">${esc(step.lead)} This step is done by the worker agent; you do not need to do anything here.</p>${box}
+    <div class="filters" role="group" aria-label="Show">${Object.keys(groups).map(k => `<button type="button" data-f="${k}" class="${k === f ? "on" : ""}" aria-pressed="${k === f}">${label[k]} (${groups[k].length})</button>`).join("")}</div>
+    ${groups[f].length ? `<ul class="jobs">${groups[f].map(row).join("")}</ul>` : `<p class="empty">${f === "queued" ? (run ? "No jobs waiting. The standing job starts its own batches; they list under Done when they finish." : "Nothing to do. Jobs appear here when a card is kept or sent back in the step before.") : "None."}</p>`}`;
+}
+
+function render() {
+  const sid = stepId(), step = STEPS.find(s => s.id === sid);
+  $("flow").innerHTML = nav(sid);
+  if (!state.db) return;
+  if (step.agent) { $("page").innerHTML = agentPage(step); return; }
+  const groups = {waiting: [], keep: [], revise: [], delete: []};
+  state.cards.filter(c => c.step === sid).forEach(c => groups[status(c)].push(c));
+  const label = {waiting: "Waiting", keep: "Kept", revise: "Being redone", delete: "Deleted"};
+  if (!groups[state.filter]) state.filter = "waiting";
+  // rewritten cards first (most rewrites first): they are the likeliest to be kept
+  const list = groups[state.filter].sort((a, b) => (b.version || 1) - (a.version || 1) || String(a.label).localeCompare(String(b.label)));
+  const opened = new Set();
+  document.querySelectorAll("article[data-card]").forEach(a => a.querySelectorAll("details").forEach((d, i) => { if (d.open) opened.add(a.dataset.card + "#" + i); }));
+  $("page").innerHTML = `<h2>Step ${step.n} · ${esc(step.name)}</h2><p class="lead">${esc(step.lead)}</p>
+    <div class="filters" role="group" aria-label="Show">${Object.keys(groups).map(k => `<button type="button" data-f="${k}" class="${k === state.filter ? "on" : ""}" aria-pressed="${k === state.filter}">${label[k]} (${groups[k].length})</button>`).join("")}</div>
+    ${list.length ? `<div class="grid">${list.map(cardHtml).join("")}</div>` : `<p class="empty">${state.filter === "waiting" ? "Nothing is waiting here. New cards appear after the agent's next run." : "None."}</p>`}`;
+  document.querySelectorAll("article[data-card]").forEach(a => a.querySelectorAll("details").forEach((d, i) => { if (opened.has(a.dataset.card + "#" + i)) d.open = true; }));
+  document.querySelectorAll("input[data-tl]").forEach(i => { if (POS[i.dataset.tl]) { i.value = POS[i.dataset.tl]; scrub(i); } });
+  if (state.open) { const t = $("fb"); if (t) t.focus(); }
+}
+
+function notify(html, keep) {
+  const n = $("notice");
+  n.innerHTML = html; n.hidden = false;
+  clearTimeout(notify.t);
+  if (!keep) notify.t = setTimeout(() => { n.hidden = true; }, 6000);
+}
+
+async function review(id, verdict, note) {
+  const c = state.cards.find(x => x.id === id);
+  const by = $("name").value.trim();
+  if (!by) { notify("Enter your name at the top first, then press the button again."); $("name").focus(); return false; }
+  const at = Date.now();
+  await state.db.doc(`reviews/${id}--v${c.version}--${at}`).set({card: id, step: c.step, version: c.version, verdict, note: note || "", by, at});
+  return true;
+}
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  try {
+    if (b.dataset.cl) {
+      const c = state.cards.find(x => x.id === b.dataset.c);
+      if (b.dataset.cl === "zh") { state.zhOn.add(c.id); render(); await translate(c); } else { state.zhOn.delete(c.id); render(); }
+    }
+    else if (b.dataset.f) { state.filter = b.dataset.f; state.open = null; render(); }
+    else if (b.dataset.keep) { await review(b.dataset.keep, "keep"); }
+    else if (b.dataset.open) { state.open = {id: b.dataset.c, kind: b.dataset.open}; render(); }
+    else if (b.dataset.cancel) { state.open = null; render(); }
+    else if (b.dataset.send) {
+      const note = $("fb").value.trim();
+      if (state.open.kind === "revise" && !note) { $("err").textContent = "Write what should change first."; return; }
+      if (await review(b.dataset.send, state.open.kind, note)) { state.open = null; render(); }
+    }
+  } catch (err) {
+    if (b.dataset.cl) { notify(`<b>翻译没有完成。</b> ${err && err.code === "rate_limited" ? "Claude 的用量暂时到上限了，请稍后再试。" : err && err.code === "not_granted" ? "需要先允许这个页面调用 Claude。" : esc(err && err.message ? err.message : "没有详细信息")}`, true); return; }
+    notify(`<b>Your decision was not saved.</b> Saving needs “can interact” (Contributor) access to this page; people outside the owner's organization need Editor access. Ask the page owner to share it with you that way, then reload. <small>(${esc(err && err.message ? err.message : "no details")})</small>`, true);
+  }
+});
+addEventListener("hashchange", () => { const s = STEPS.find(x => x.id === stepId()); state.filter = s && s.agent ? "queued" : "waiting"; state.open = null; render(); });
+
+async function start() {
+  const db = await window.claude?.use?.("db");
+  render();
+  if (!db) { $("page").innerHTML = `<p class="empty">Sign in to see the review pages.</p>`; return; }
+  state.db = db;
+  window.claude.use("sample").then(s => { state.sample = s; }).catch(() => {});
+  db.collection("zh").onSnapshot(s => { s.docs.forEach(x => { state.zh[x.id] = x.data(); }); if (state.zhOn.size && !state.open) render(); });
+  db.collection("cards").onSnapshot(s => { state.cards = s.docs.map(x => ({id: x.id, ...x.data()})); if (!state.open) render(); });
+  db.collection("reviews").onSnapshot(s => { state.reviews = s.docs.map(x => x.data()); if (!state.open) render(); });
+  db.collection("queue").onSnapshot(s => { state.queue = s.docs.map(x => x.data()); if (!state.open) render(); });
+}
+start();
+}
+</script>
+</body>
+</html>
