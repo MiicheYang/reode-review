@@ -112,10 +112,10 @@
         "padding:10px 16px;background:Canvas;color:CanvasText;border-top:1px solid color-mix(in srgb, CanvasText 25%, transparent);" +
         "box-shadow:0 -2px 8px rgba(0,0,0,.12);font:14px/1.4 system-ui,sans-serif";
       document.body.append(b);
-      document.body.style.paddingBottom = "64px";
     }
+    document.body.style.paddingBottom = mine.length ? "64px" : "";
     const unsent = mine.filter(m => !m.sent).length, sent = mine.length - unsent;
-    b.hidden = !mine.length;
+    b.style.display = mine.length ? "flex" : "none";
     b.replaceChildren();
     const t = document.createElement("span");
     t.textContent = unsent
