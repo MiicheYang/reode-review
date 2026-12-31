@@ -18,6 +18,10 @@ h1{font-size:28px;line-height:1.1;margin:0}
 input,textarea{font:16px/1.4 inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:8px;padding:9px 12px}
 input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .parts{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.thanks{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px;font-size:14px}
+.thanks>b{font-size:13px;color:var(--soft);text-transform:uppercase;letter-spacing:.04em;margin-right:4px}
+.person{display:inline-flex;gap:6px;align-items:baseline;padding:6px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg)}
+.person small,.thanks .sum{color:var(--soft);font-size:13px}
 .part{display:flex;flex-direction:column;gap:4px}
 .fork{display:flex;align-items:center;gap:6px;overflow-x:auto;padding-bottom:4px}
 .fork .flow{overflow:visible;padding:0}
@@ -132,6 +136,7 @@ details p{margin:4px 0;font-size:14px;white-space:pre-wrap}
     <div class="who"><label for="name">Your name</label><input id="name" autocomplete="name" placeholder="e.g. Zeyuan" size="14"></div>
   </div>
   <nav class="parts" id="flow" aria-label="Pipeline steps"></nav>
+  <div class="thanks" id="thanks" role="region" aria-label="Reviews by person"></div>
 </header>
 <div class="band notice" id="notice" role="alert" hidden></div>
 <main class="band" id="page"><p class="empty" id="loading">Loading…</p></main>
@@ -392,9 +397,28 @@ function agentPage(step) {
     ${groups[f].length ? `<ul class="jobs">${groups[f].map(row).join("")}</ul>` : `<p class="empty">${f === "queued" ? (run ? "No jobs waiting. The standing job starts its own batches; they list under Done when they finish." : "Nothing to do. Jobs appear here when a card is kept or sent back in the step before.") : "None."}</p>`}`;
 }
 
+// --- who reviewed how much: every decision a person made counts; Claude's own rule screen does not
+function thanks() {
+  const by = {};
+  state.reviews.forEach(r => {
+    const name = String(r.by || "").trim();
+    if (!name || /^claude\b/i.test(name)) return;
+    const p = by[name.toLowerCase()] = by[name.toLowerCase()] || {name, keep: 0, revise: 0, delete: 0};
+    if (p[r.verdict] !== undefined) p[r.verdict]++;
+  });
+  const people = Object.values(by).map(p => ({...p, all: p.keep + p.revise + p.delete}))
+    .sort((a, b) => b.all - a.all || a.name.localeCompare(b.name));
+  if (!people.length) return "";
+  const total = people.reduce((n, p) => n + p.all, 0), medal = ["🥇 ", "🥈 ", "🥉 "];
+  return `<b>Reviews</b>${people.map((p, i) => `<span class="person"><strong>${medal[i] || ""}${esc(p.name)}</strong> ${p.all}
+    <small>${p.keep} keep · ${p.revise} feedback${p.delete ? ` · ${p.delete} deleted` : ""}</small></span>`).join("")}
+    <span class="sum">${total} decisions by ${people.length} ${people.length === 1 ? "person" : "people"} so far. Thank you!</span>`;
+}
+
 function render() {
   const sid = stepId(), step = STEPS.find(s => s.id === sid);
   $("flow").innerHTML = nav(sid);
+  $("thanks").innerHTML = state.db ? thanks() : "";
   if (!state.db) return;
   if (step.agent) { $("page").innerHTML = agentPage(step); return; }
   const groups = {waiting: [], keep: [], revise: [], delete: []};

@@ -6,17 +6,38 @@
   const KEY = "reode-review-unsynced";
   const MAX_URL = 7500;
   const data = {}, waiting = {}, listeners = {};
+  let others = [];  // decisions in open issues: sent by someone, not filed yet
   let mine = [];
   try { mine = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { mine = []; }
   const keep = () => localStorage.setItem(KEY, JSON.stringify(mine));
   const same = (a, b) => a.card === b.card && a.version === b.version && a.at === b.at;
 
+  // Decisions already sent as issues show at once for everyone, so nobody reviews a card twice.
+  // One unauthenticated GitHub API call per visit; issues from accounts not on REVIEWERS are left out.
+  function sentByOthers() {
+    const list = fetch("REVIEWERS", {cache: "no-cache"}).then(r => (r.ok ? r.text() : "")).then(t =>
+      new Set(t.split("\n").map(x => x.trim().toLowerCase()).filter(x => x && !x.startsWith("#"))));
+    const open = fetch(`https://api.github.com/repos/${REPO}/issues?state=open&per_page=100`)
+      .then(r => (r.ok ? r.json() : [])).catch(() => []);
+    return Promise.all([list, open]).then(([allowed, issues]) => {
+      const out = [];
+      (Array.isArray(issues) ? issues : []).forEach(i => {
+        if (i.pull_request || !allowed.has(String(i.user && i.user.login).toLowerCase())) return;
+        const m = /```json\s*([\s\S]*?)```/.exec(i.body || "");
+        try { (m ? JSON.parse(m[1]) : []).forEach(x => { if (x && x.card && x.verdict) out.push({...x, issue: i.number}); }); } catch (e) { /* not a decisions block */ }
+      });
+      others = out;
+    }).catch(() => {});
+  }
+  const othersReady = sentByOthers();
+
   function load(name) {
     if (!waiting[name]) {
-      waiting[name] = fetch(`data/${name}.json`, {cache: "no-cache"})
-        .then(r => (r.ok ? r.json() : []))
-        .catch(() => [])
-        .then(rows => {
+      waiting[name] = Promise.all([
+        fetch(`data/${name}.json`, {cache: "no-cache"}).then(r => (r.ok ? r.json() : [])).catch(() => []),
+        name === "reviews" ? othersReady : null,
+      ])
+        .then(([rows]) => {
           data[name] = rows;
           if (name === "reviews") {
             // a decision that came back from the sync is no longer this browser's to send
@@ -31,7 +52,12 @@
   }
   function rows(name) {
     const out = (data[name] || []).slice();
-    if (name === "reviews") mine.forEach((m, i) => out.push({id: "mine-" + i, data: m}));
+    if (name === "reviews") {
+      const filed = out.map(r => r.data);
+      others.filter(o => !filed.some(f => same(f, o)) && !mine.some(m => same(m, o)))
+        .forEach((o, i) => out.push({id: "issue-" + i, data: o}));
+      mine.forEach((m, i) => out.push({id: "mine-" + i, data: m}));
+    }
     return out;
   }
   function emit(name) {
