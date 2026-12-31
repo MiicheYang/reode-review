@@ -177,9 +177,17 @@ $("name").addEventListener("change", () => { try { localStorage.setItem("reode-r
 const stepId = () => { const h = location.hash.slice(1); return STEPS.some(s => s.id === h) ? h : "source"; };
 if (STEPS.find(s => s.id === stepId()).agent) state.filter = "queued";
 const history = c => state.reviews.filter(r => r.card === c.id).sort((a, b) => b.at - a.at);
+// each person counts with their last decision, a person outranks Claude's rule screen,
+// and any feedback means the card is refined, whoever kept it (as relay.latest)
 function status(c) {
-  const r = history(c).find(r => r.version === c.version);
-  return r ? r.verdict : "waiting";
+  const mine = history(c).filter(r => r.version === c.version);
+  if (!mine.length) return "waiting";
+  const people = mine.filter(r => !/^claude/i.test(String(r.by || "")));
+  const last = {};
+  (people.length ? people : mine).forEach(r => { const k = String(r.by || "").trim().toLowerCase(); if (!last[k] || last[k].at < r.at) last[k] = r; });
+  const latest = Object.values(last);
+  if (latest.some(r => r.verdict === "revise")) return "revise";
+  return latest.sort((a, b) => b.at - a.at)[0].verdict;
 }
 
 const TL = {}, POS = {};
