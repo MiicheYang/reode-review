@@ -49,6 +49,8 @@ h2{font-size:clamp(24px,3vw,32px);margin:0 0 4px}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
 button{font:600 15px/1 inherit;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
 .filters button.on{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.filters button.mine{margin-left:auto}
+.chip.yours{background:var(--amberbg);color:var(--ink)}
 .grid{display:flex;flex-direction:column;gap:18px}
 .card{border:2px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:8px 28px;background:var(--bg)}
 .card .left,.card .right{display:flex;flex-direction:column;gap:10px}
@@ -172,7 +174,8 @@ const STEPS = PARTS.flatMap(p => p.steps);
 const VERB = {keep: "Kept", revise: "Sent back", delete: "Deleted"};
 const state = {db: null, sample: null, cards: [], reviews: [], queue: [], zh: {}, dyn: {}, zhOn: new Set(), busy: new Set(), filter: "waiting", open: null};
 try { $("name").value = localStorage.getItem("reode-review-name") || ""; } catch (e) {}
-$("name").addEventListener("change", () => { try { localStorage.setItem("reode-review-name", $("name").value.trim()); } catch (e) {} });
+try { state.mine = localStorage.getItem("reode-review-mine") === "1"; } catch (e) {}
+$("name").addEventListener("change", () => { try { localStorage.setItem("reode-review-name", $("name").value.trim()); } catch (e) {} if (!state.open) render(); });
 
 const stepId = () => { const h = location.hash.slice(1); return STEPS.some(s => s.id === h) ? h : "source"; };
 if (STEPS.find(s => s.id === stepId()).agent) state.filter = "queued";
@@ -200,6 +203,25 @@ function dynSizes() {
     if (d) { DYN[d] = (DYN[d] || 0) + 1; if (status(c) === "keep") KEPT[d] = (KEPT[d] || 0) + 1; }
   });
 }
+
+// my cards: what this browser's reviewer decided on, and everything made from it downstream
+// (a source → its tasks → their scenes, people, episodes)
+const me = () => String($("name").value || "").trim().toLowerCase();
+const rootOf = c => { const l = String(c.label || ""); return l.startsWith("C-") ? l : (l.match(/^T-(C-[A-Z]+-\d+)/) || [])[1] || ""; };
+const mineBy = r => String(r.by || "").trim().toLowerCase() === me();
+function mineSets() {
+  const cards = new Set(), labels = new Set();
+  if (!me()) return {cards, labels};
+  state.reviews.filter(mineBy).forEach(r => {
+    cards.add(r.card);
+    const l = String(r.card).split("--").slice(1).join("--");
+    if (r.verdict !== "delete") labels.add(l);
+  });
+  return {cards, labels};
+}
+const isMine = (c, m) => m.cards.has(c.id) || m.labels.has(c.label) || m.labels.has(rootOf(c));
+// a card rewritten from my own feedback: its previous version has my revise
+const myRewrite = c => !!me() && (c.version || 1) > 1 && state.reviews.some(r => r.card === c.id && r.version === c.version - 1 && r.verdict === "revise" && mineBy(r));
 
 const TL = {}, POS = {};
 function timeline(c) {
@@ -325,6 +347,7 @@ function cardHtml(c0) {
   const prev = hist.find(r => r.verdict === "revise" && r.version === c.version - 1);
   const chips = [c.place, c.robot, c.parent && "from " + c.parent].filter(Boolean).map(t => `<span class="chip">${esc(t)}</span>`).join("")
     + (c.version > 1 ? `<span class="chip v">rewritten v${c.version}</span>` : "")
+    + (myRewrite(c0) ? `<span class="chip yours" title="Rewritten from your feedback">your revise</span>` : "")
     + (dynOf(c0) ? `<span class="chip" title="Key dynamic: how many source cards (not deleted) share it, and how many of them were kept">${esc(dynOf(c0))} · ${DYN[dynOf(c0)] || 1} card${(DYN[dynOf(c0)] || 1) === 1 ? "" : "s"}, ${KEPT[dynOf(c0)] || 0} kept</span>` : "");
   const story = (c.story || []).length ? `<ul class="story">${c.story.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : "";
   const when = s => s.start == null ? `finishes at ${+s.end.toFixed(2)} s` : `${+s.start.toFixed(2)}–${+s.end.toFixed(2)} s`;
@@ -442,19 +465,23 @@ function render() {
   if (!state.db) return;
   if (step.agent) { $("page").innerHTML = agentPage(step); return; }
   const groups = {waiting: [], keep: [], revise: [], delete: []};
-  state.cards.filter(c => c.step === sid).forEach(c => groups[status(c)].push(c));
+  const m = mineSets();
+  state.cards.filter(c => c.step === sid && (!state.mine || isMine(c, m))).forEach(c => groups[status(c)].push(c));
   const label = {waiting: "Waiting", keep: "Kept", revise: "Being redone", delete: "Deleted"};
   if (!groups[state.filter]) state.filter = "waiting";
   // source cards: key dynamics with no kept card first, then the rarest, so new kinds of
   // situations are reviewed before more of the crowded ones; then rewritten cards first
   dynSizes();
   const rare = c => sid === "source" ? (KEPT[dynOf(c)] || 0) * 10000 + (DYN[dynOf(c)] || 0) : 0;
-  const list = groups[state.filter].sort((a, b) => rare(a) - rare(b) || (b.version || 1) - (a.version || 1) || String(a.label).localeCompare(String(b.label)));
+  // cards rewritten from your own feedback come first: you know what you asked for
+  const yours = c => myRewrite(c) ? 0 : 1;
+  const list = groups[state.filter].sort((a, b) => yours(a) - yours(b) || rare(a) - rare(b) || (b.version || 1) - (a.version || 1) || String(a.label).localeCompare(String(b.label)));
   const opened = new Set();
   document.querySelectorAll("article[data-card]").forEach(a => a.querySelectorAll("details").forEach((d, i) => { if (d.open) opened.add(a.dataset.card + "#" + i); }));
   $("page").innerHTML = `<h2>Step ${step.n} · ${esc(step.name)}</h2><p class="lead">${esc(step.lead)}</p>
-    <div class="filters" role="group" aria-label="Show">${Object.keys(groups).map(k => `<button type="button" data-f="${k}" class="${k === state.filter ? "on" : ""}" aria-pressed="${k === state.filter}">${label[k]} (${groups[k].length})</button>`).join("")}</div>
-    ${list.length ? `<div class="grid">${list.map(cardHtml).join("")}</div>` : `<p class="empty">${state.filter === "waiting" ? "Nothing is waiting here. New cards appear after the agent's next run." : "None."}</p>`}`;
+    <div class="filters" role="group" aria-label="Show">${Object.keys(groups).map(k => `<button type="button" data-f="${k}" class="${k === state.filter ? "on" : ""}" aria-pressed="${k === state.filter}">${label[k]} (${groups[k].length})</button>`).join("")}<button type="button" data-mine="1" class="mine ${state.mine ? "on" : ""}" aria-pressed="${!!state.mine}" title="Cards you reviewed, and the tasks, scenes, people and episodes made from them">Only mine</button></div>
+    ${state.mine && !me() ? `<p class="hint" role="status">Enter your name at the top to see your cards.</p>` : ""}
+    ${list.length ? `<div class="grid">${list.map(cardHtml).join("")}</div>` : `<p class="empty">${state.mine ? "None of your cards here yet." : state.filter === "waiting" ? "Nothing is waiting here. New cards appear after the agent's next run." : "None."}</p>`}`;
   document.querySelectorAll("article[data-card]").forEach(a => a.querySelectorAll("details").forEach((d, i) => { if (opened.has(a.dataset.card + "#" + i)) d.open = true; }));
   document.querySelectorAll("input[data-tl]").forEach(i => { if (POS[i.dataset.tl]) { i.value = POS[i.dataset.tl]; scrub(i); } });
   if (state.open) { const t = $("fb"); if (t) t.focus(); }
@@ -485,6 +512,7 @@ document.addEventListener("click", async e => {
       if (b.dataset.cl === "zh") { state.zhOn.add(c.id); render(); await translate(c); } else { state.zhOn.delete(c.id); render(); }
     }
     else if (b.dataset.f) { state.filter = b.dataset.f; state.open = null; render(); }
+    else if (b.dataset.mine) { state.mine = !state.mine; try { localStorage.setItem("reode-review-mine", state.mine ? "1" : "0"); } catch (e) {} render(); }
     else if (b.dataset.keep) { await review(b.dataset.keep, "keep"); }
     else if (b.dataset.open) { state.open = {id: b.dataset.c, kind: b.dataset.open}; render(); }
     else if (b.dataset.cancel) { state.open = null; render(); }
